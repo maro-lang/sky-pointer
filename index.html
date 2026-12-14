@@ -14,8 +14,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="Sky Pointer: point your phone at the sky to find the ISS, Tiangong, planets, stars and constellations.">
-<!-- Security: no external code; network only to the two orbital-data sources. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; worker-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob: mediastream:; connect-src https://celestrak.org https://tle.ivanstanojevic.me; base-uri 'none'; form-action 'none'">
+<!-- Security: no external code; network only to the two orbital-data sources
+     and (since 1.3.0) the anonymous visit counter stats.vesmirian.com (visits.js). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; worker-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob: mediastream:; connect-src https://celestrak.org https://tle.ivanstanojevic.me https://stats.vesmirian.com; base-uri 'none'; form-action 'none'">
 <title>Sky Pointer</title>
 <!-- App icon (src/icon.svg + PNGs from tools/make_icons.py), embedded by build.py as data URIs -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj4KICA8IS0tIFNreSBQb2ludGVyIGFwcCBpY29uOiBnb2xkIHBvaW50ZXIgYXJyb3cgYWltaW5nIGF0IGEgd2hpdGUgc3Rhciwgb24gYSBibHVlIHRpbGUuCiAgICAgICBVc2VkIGFzIHRoZSBicm93c2VyL2hvbWUtc2NyZWVuIGljb24gKGJ1aWxkLnB5KSBhbmQgb24gdGhlIHByb21vIGNhcmQgKHByb21vL21ha2VfY2FyZC5weSkuIC0tPgogIDxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0idGlsZSIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPgogICAgPHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjM2E0ZmI4Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMTYyMDVhIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+CiAgPHJlY3Qgd2lkdGg9IjEwMCIgaGVpZ2h0PSIxMDAiIHJ4PSIyNCIgZmlsbD0idXJsKCN0aWxlKSIvPgogIDxjaXJjbGUgY3g9IjIyIiBjeT0iMjQiIHI9IjEuNiIgZmlsbD0iI2ZmZiIgb3BhY2l0eT0iLjciLz48Y2lyY2xlIGN4PSI3OCIgY3k9IjcwIiByPSIxLjMiIGZpbGw9IiNmZmYiIG9wYWNpdHk9Ii42Ii8+CiAgPGNpcmNsZSBjeD0iMzAiIGN5PSI2MiIgcj0iMS4xIiBmaWxsPSIjZmZmIiBvcGFjaXR5PSIuNSIvPgogIDxwYXRoIGQ9Ik02OCAyMCBsMy41IDcuNSA4IDEtNiA1LjUgMS42IDgtNy4xLTQtNy4xIDQgMS42LTgtNi01LjUgOC0xeiIgZmlsbD0iI2ZmZiIvPgogIDxwYXRoIGQ9Ik0yOCA4MCBMNTIgNDUgTDU3IDYxIFoiIGZpbGw9IiNmMGE5M2IiLz4KICA8cGF0aCBkPSJNNTIgNDUgTDQxIDUyIEw1NyA2MSBaIiBmaWxsPSIjYzk4MjFkIi8+Cjwvc3ZnPgo=">
@@ -272,7 +273,8 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
     <button id="btnCalibrate" class="wide" data-i18n="calibrate"></button>
     <p class="note" data-i18n="compassHint"></p>
     <button id="btnReset" class="wide" data-i18n="reset"></button>
-    <p class="note">Sky Pointer v1.2.4 · 22-nov-2026</p>
+    <p class="note">Sky Pointer v1.3.0 · 14-dec-2026 · skypointer.vesmirian.com</p>
+    <p class="note" id="visitCount" hidden></p>
   </div>
 </section>
 
@@ -595,6 +597,127 @@ const NEO_APPROACHES = [{"id":"4953","name":"1990 MU","closest":"2027-06-06T22:4
 </script>
 <script>
 "use strict";
+// ===== new_address.js
+// =============================================================================
+// new_address.js - Moves the app from GitHub Pages to its own address and
+// takes the user's saved data along (version 1.3.0, December 2026).
+//
+// Why it exists: since 14-dec-2026 the app lives at
+// https://skypointer.vesmirian.com/ instead of https://maro-lang.github.io/sky-pointer/.
+// A browser keeps saved data per address, so the settings (language, place,
+// compass correction...) and the marked events saved under the old address
+// cannot be read from the new one. This file carries them over:
+//
+//   OLD address (GitHub Pages)                 NEW address (own server)
+//   1. reads the saved settings and marks
+//   2. jumps to the new address with them  ──▶ 3. saves them, but only if this
+//      packed after "#" (that part of a           browser has nothing saved there
+//      link is never sent to any server)          4. removes them from the address bar
+//
+// It is the FIRST app file (see build.py), so it runs before core.js reads the
+// settings: whatever arrives is already in place when the app loads it.
+//
+// How the rest of the app uses it (main.js):
+//   APP_MOVE.moving  -> true at the old address: do not start, the page is leaving
+//   APP_MOVE.status  -> "none" | "imported" | "kept" | "invalid" (shown as a message)
+//
+// Packed data after "#move=": base64url of JSON {settings: text|null, marks: text|null},
+// the two texts exactly as they are saved. The orbital-data cache is not moved
+// (the new address downloads fresh data). Notification permission cannot be moved:
+// the browser asks again the first time an alarm is set.
+//
+// Depends on: nothing (runs before every other app file).
+// =============================================================================
+
+// ---------------------------------------------------------------- configuration
+const OLD_HOST = "maro-lang.github.io";
+const NEW_ADDRESS = "https://skypointer.vesmirian.com/";
+const MOVE_MARK = "#move=";
+// Saved-data keys. They MUST match STORAGE_KEY (core.js) and MARKS_STORAGE_KEY (events.js).
+const MOVED_KEYS = { settings: "skyPointer.settings.v1", marks: "skyPointer.marks.v1" };
+// If this browser already has data at the new address, the arriving copy is
+// kept here instead of overwriting (it can be recovered by hand if it matters).
+const SPARE_COPY_KEY = "skyPointer.moved.v1";
+
+/** What happened with the move; read by main.js. */
+const APP_MOVE = { moving: false, status: "none" };
+
+// ---------------------------------------------------------------- helpers
+/** Read a saved text; storage can be missing or blocked (private mode). */
+function readSaved(key) {
+  try { return localStorage.getItem(key); } catch (error) { return null; }
+}
+
+/** Text -> base64url (safe inside a link). TextEncoder keeps accents and emoji intact. */
+function textToBase64Url(text) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  // base64 -> base64url: "+" and "/" mean something in links, "=" is only padding.
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** The reverse of textToBase64Url. */
+function base64UrlToText(packed) {
+  const binary = atob(packed.replace(/-/g, "+").replace(/_/g, "/"));
+  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+// ---------------------------------------------------------------- old address
+/** At GitHub Pages with internet: jump to the new address with the saved data. */
+function moveToNewAddress() {
+  const saved = { settings: readSaved(MOVED_KEYS.settings), marks: readSaved(MOVED_KEYS.marks) };
+  APP_MOVE.moving = true;
+  if (saved.settings === null && saved.marks === null) {
+    window.location.replace(NEW_ADDRESS);   // a first visit through an old link: nothing to carry
+    return;
+  }
+  window.location.replace(NEW_ADDRESS + MOVE_MARK + textToBase64Url(JSON.stringify(saved)));
+}
+
+// ---------------------------------------------------------------- new address
+/** True if the text is valid JSON of the expected kind (object / array), or absent. */
+function isValidSaved(text, mustBeArray) {
+  if (text === null) return true;
+  if (typeof text !== "string") return false;
+  try {
+    const value = JSON.parse(text);
+    return mustBeArray ? Array.isArray(value) : (value !== null && typeof value === "object" && !Array.isArray(value));
+  } catch (error) {
+    return false;
+  }
+}
+
+/** If the link carries saved data, store it (only when there is none here yet). */
+function receiveMovedData() {
+  if (!window.location.hash.startsWith(MOVE_MARK)) return;
+  const packed = window.location.hash.slice(MOVE_MARK.length);
+  // Take the data out of the address bar and the history at once.
+  history.replaceState(null, "", window.location.pathname + window.location.search);
+  try {
+    const moved = JSON.parse(base64UrlToText(packed));
+    if (!isValidSaved(moved.settings, false) || !isValidSaved(moved.marks, true)) throw new Error("bad data");
+    if (readSaved(MOVED_KEYS.settings) !== null || readSaved(MOVED_KEYS.marks) !== null) {
+      // This browser already used the new address: keep what is here.
+      localStorage.setItem(SPARE_COPY_KEY, JSON.stringify(moved));
+      APP_MOVE.status = "kept";
+      return;
+    }
+    if (moved.settings !== null) localStorage.setItem(MOVED_KEYS.settings, moved.settings);
+    if (moved.marks !== null) localStorage.setItem(MOVED_KEYS.marks, moved.marks);
+    APP_MOVE.status = "imported";
+  } catch (error) {
+    APP_MOVE.status = "invalid";
+  }
+}
+
+// ---------------------------------------------------------------- run now
+// Without internet the jump would fail: the old copy keeps working and the
+// move happens the next time it opens online.
+if (window.location.hostname === OLD_HOST && navigator.onLine !== false) moveToNewAddress();
+else receiveMovedData();
+
 // ===== i18n.js
 // =============================================================================
 // i18n.js - Interface texts in Spanish and English for Sky Pointer.
@@ -614,7 +737,7 @@ const TEXTS = {
     appSubtitle: "Apunta el teléfono al cielo",
     introTitle: "Sky Pointer",
     introText: "Sostén el teléfono frente a ti, como para sacar una foto. La pantalla muestra lo que hay en el cielo detrás del teléfono. Elige un objetivo y sigue la flecha.",
-    introNeeds: "Necesita permiso para la ubicación y los sensores de movimiento. Nada sale del teléfono.",
+    introNeeds: "Necesita permiso para la ubicación y los sensores de movimiento. Tu ubicación no sale del teléfono; solo se cuenta la visita, de forma anónima.",
     introStart: "Empezar",
     introNoSensors: "Usar sin sensores (arrastrar con el dedo)",
     chooseTarget: "Elegir objetivo",
@@ -694,6 +817,11 @@ const TEXTS = {
     tleOld: "Los datos orbitales tienen más de 7 días: las horas pueden fallar por minutos. Conéctate a internet y toca «Actualizar».",
     tleUpdate: "Actualizar datos orbitales",
     tleUpdated: "Datos orbitales actualizados.",
+    moveMoving: "Sky Pointer se mudó a skypointer.vesmirian.com. Llevando tus ajustes…",
+    move_imported: "Tus ajustes y avisos llegaron a la dirección nueva.",
+    move_kept: "Ya había ajustes en esta dirección; se mantuvieron.",
+    move_invalid: "No se pudieron traer los ajustes de la dirección vieja.",
+    visits: "👁 {n} visitas (anónimas, sin cookies)",
     tleFailed: "No se pudieron descargar. Se usan los guardados.",
     tleEmbedded: "incluidos en la app",
     tleDownloaded: "descargados",
@@ -808,7 +936,7 @@ const TEXTS = {
     appSubtitle: "Point your phone at the sky",
     introTitle: "Sky Pointer",
     introText: "Hold the phone in front of you, as if taking a photo. The screen shows what is in the sky behind the phone. Choose a target and follow the arrow.",
-    introNeeds: "It needs permission for location and motion sensors. Nothing leaves the phone.",
+    introNeeds: "It needs permission for location and motion sensors. Your location never leaves the phone; only the visit is counted, anonymously.",
     introStart: "Start",
     introNoSensors: "Use without sensors (drag with your finger)",
     chooseTarget: "Choose target",
@@ -884,6 +1012,11 @@ const TEXTS = {
     tleOld: "Orbital data is older than 7 days: times may be off by minutes. Go online and tap “Update”.",
     tleUpdate: "Update orbital data",
     tleUpdated: "Orbital data updated.",
+    moveMoving: "Sky Pointer has moved to skypointer.vesmirian.com. Taking your settings along…",
+    move_imported: "Your settings and alarms arrived at the new address.",
+    move_kept: "There were already settings at this address; they were kept.",
+    move_invalid: "The settings from the old address could not be brought over.",
+    visits: "👁 {n} visits (anonymous, no cookies)",
     tleFailed: "Download failed. Using the saved data.",
     tleEmbedded: "built into the app",
     tleDownloaded: "downloaded",
@@ -1217,6 +1350,58 @@ function formatNumber(value, decimals) {
 function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// ===== visits.js
+// =============================================================================
+// visits.js - Anonymous visit counter (version 1.3.0).
+//
+// What it does:
+//   - Counts one visit each time the app is opened, with the owner's own
+//     GoatCounter at stats.vesmirian.com (no cookies, no IP addresses kept).
+//   - Shows the total, small, at the bottom of Settings ("👁 N").
+// Both only happen at the real address (skypointer.vesmirian.com): the copy on
+// the PC (Lanzador) and the old GitHub Pages address are never counted.
+//
+// Why not GoatCounter's usual count.js script: this app loads no external code
+// (see the security policy in template.html). The visit is sent as one plain
+// request instead, the same "counting without JavaScript" that GoatCounter
+// supports with an image; only connect-src allows stats.vesmirian.com.
+//
+// Depends on: i18n.js (t). Used by main.js (countVisit) and ui.js (Settings).
+// =============================================================================
+
+// ---------------------------------------------------------------- configuration
+const STATS_SERVER = "https://stats.vesmirian.com";
+const VISITS_PAGE_NAME = "skypointer";              // name of this app in the statistics panel
+const VISITS_REAL_HOST = "skypointer.vesmirian.com";
+
+function isRealAddress() {
+  return window.location.hostname === VISITS_REAL_HOST;
+}
+
+// ---------------------------------------------------------------- counting
+/** Record one visit. The answer is not needed, so the request is "no-cors". */
+function countVisit() {
+  if (!isRealAddress()) return;
+  const url = STATS_SERVER + "/count?p=" + encodeURIComponent(VISITS_PAGE_NAME) + "&rnd=" + Math.random().toString(36).slice(2);
+  fetch(url, { mode: "no-cors", credentials: "omit", cache: "no-store", keepalive: true })
+    .catch(() => { /* no internet: the visit is simply not counted */ });
+}
+
+// ---------------------------------------------------------------- showing the total
+/** Ask the public counter for the total and show it in #visitCount (Settings). */
+function showVisitCount() {
+  const line = document.getElementById("visitCount");
+  if (!line || !isRealAddress() || navigator.onLine === false) return;
+  fetch(STATS_SERVER + "/counter/" + encodeURIComponent(VISITS_PAGE_NAME) + ".json", { credentials: "omit" })
+    .then((response) => (response.ok ? response.json() : null))
+    .then((result) => {
+      if (!result || !result.count) return;
+      line.textContent = t("visits", { n: result.count });
+      line.hidden = false;
+    })
+    .catch(() => { /* no internet or server busy: the line stays hidden */ });
 }
 
 // ===== tle.js
@@ -3385,7 +3570,7 @@ function openSheet(id) {
   if (id === "sheetTarget") renderTargetList();
   if (id === "sheetWhatsUp") renderWhatsUp();
   if (id === "sheetPasses") renderPasses();
-  if (id === "sheetSettings") renderSettings();
+  if (id === "sheetSettings") { renderSettings(); showVisitCount(); }   // visits.js (only at the real address)
 }
 function closeSheets() {
   document.querySelectorAll(".sheet").forEach((sheet) => sheet.classList.remove("open"));
@@ -4137,6 +4322,9 @@ async function updateTlesNow() {
 // wire the interface -> wait for "Start" (a tap is needed so the phone lets
 // us use the sensors, vibration and the wake lock) -> draw every frame.
 //
+// Since 1.3.0: at the old GitHub Pages address it only shows "moving..." (see
+// new_address.js), and at the real address it counts the visit (visits.js).
+//
 // Depends on: all the other src/*.js files (loaded before this one).
 // =============================================================================
 
@@ -4171,6 +4359,12 @@ async function startApp(useSensors) {
 }
 
 function init() {
+  // At the old GitHub Pages address the page is already leaving for the new one
+  // (new_address.js): show a short notice and start nothing else.
+  if (APP_MOVE.moving) {
+    $("intro").querySelector(".card").textContent = t("moveMoving");
+    return;
+  }
   buildCatalog();
   prepareSkyVectors();
   rebuildSatRecords();
@@ -4187,6 +4381,9 @@ function init() {
   // Phones without orientation sensors (a PC) start in manual mode directly.
   refreshStatus();
   requestAnimationFrame(frame);
+  countVisit();               // visits.js: one anonymous visit, only at skypointer.vesmirian.com
+  // Result of bringing the saved data from the old address (new_address.js).
+  if (APP_MOVE.status !== "none") toast(t("move_" + APP_MOVE.status));
 }
 
 init();
