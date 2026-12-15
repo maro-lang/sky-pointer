@@ -14,9 +14,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="Sky Pointer: point your phone at the sky to find the ISS, Tiangong, planets, stars and constellations.">
-<!-- Security: no external code; network only to the two orbital-data sources
-     and (since 1.3.0) the anonymous visit counter stats.vesmirian.com (visits.js). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; worker-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob: mediastream:; connect-src https://celestrak.org https://tle.ivanstanojevic.me https://stats.vesmirian.com; base-uri 'none'; form-action 'none'">
+<!-- Security: no external code; network only to the app's own server for the
+     orbital data (since 1.4.0: skypointer.vesmirian.com/data/tle.json, tle.js) and
+     the anonymous visit counter stats.vesmirian.com (visits.js, since 1.3.0). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; worker-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob: mediastream:; connect-src https://skypointer.vesmirian.com https://stats.vesmirian.com; base-uri 'none'; form-action 'none'">
 <title>Sky Pointer</title>
 <!-- App icon (src/icon.svg + PNGs from tools/make_icons.py), embedded by build.py as data URIs -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj4KICA8IS0tIFNreSBQb2ludGVyIGFwcCBpY29uOiBnb2xkIHBvaW50ZXIgYXJyb3cgYWltaW5nIGF0IGEgd2hpdGUgc3Rhciwgb24gYSBibHVlIHRpbGUuCiAgICAgICBVc2VkIGFzIHRoZSBicm93c2VyL2hvbWUtc2NyZWVuIGljb24gKGJ1aWxkLnB5KSBhbmQgb24gdGhlIHByb21vIGNhcmQgKHByb21vL21ha2VfY2FyZC5weSkuIC0tPgogIDxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0idGlsZSIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPgogICAgPHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjM2E0ZmI4Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMTYyMDVhIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+CiAgPHJlY3Qgd2lkdGg9IjEwMCIgaGVpZ2h0PSIxMDAiIHJ4PSIyNCIgZmlsbD0idXJsKCN0aWxlKSIvPgogIDxjaXJjbGUgY3g9IjIyIiBjeT0iMjQiIHI9IjEuNiIgZmlsbD0iI2ZmZiIgb3BhY2l0eT0iLjciLz48Y2lyY2xlIGN4PSI3OCIgY3k9IjcwIiByPSIxLjMiIGZpbGw9IiNmZmYiIG9wYWNpdHk9Ii42Ii8+CiAgPGNpcmNsZSBjeD0iMzAiIGN5PSI2MiIgcj0iMS4xIiBmaWxsPSIjZmZmIiBvcGFjaXR5PSIuNSIvPgogIDxwYXRoIGQ9Ik02OCAyMCBsMy41IDcuNSA4IDEtNiA1LjUgMS42IDgtNy4xLTQtNy4xIDQgMS42LTgtNi01LjUgOC0xeiIgZmlsbD0iI2ZmZiIvPgogIDxwYXRoIGQ9Ik0yOCA4MCBMNTIgNDUgTDU3IDYxIFoiIGZpbGw9IiNmMGE5M2IiLz4KICA8cGF0aCBkPSJNNTIgNDUgTDQxIDUyIEw1NyA2MSBaIiBmaWxsPSIjYzk4MjFkIi8+Cjwvc3ZnPgo=">
@@ -273,7 +274,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
     <button id="btnCalibrate" class="wide" data-i18n="calibrate"></button>
     <p class="note" data-i18n="compassHint"></p>
     <button id="btnReset" class="wide" data-i18n="reset"></button>
-    <p class="note">Sky Pointer v1.3.0 · 14-dec-2026 · skypointer.vesmirian.com</p>
+    <p class="note">Sky Pointer v1.4.0 · 15-dec-2026 · skypointer.vesmirian.com</p>
     <p class="note" id="visitCount" hidden></p>
   </div>
 </section>
@@ -866,7 +867,7 @@ const TEXTS = {
     reset: "Volver a valores iniciales",
     // help
     helpTitle: "Cómo se usa",
-    helpBody: "<p><b>1.</b> Toca el nombre de arriba y elige qué quieres ver: la ISS, Tiangong, un planeta, una estrella o una constelación.</p><p><b>2.</b> Sostén el teléfono frente a ti como para una foto. La flecha te dice hacia dónde girar y cuánto subir o bajar.</p><p><b>3.</b> Cuando el objetivo llega a la cruz del centro, el teléfono vibra: levanta la vista por encima del teléfono y búscalo en el cielo.</p><p><b>Estaciones espaciales:</b> solo se ven en ciertos pasos, poco después de atardecer o antes de amanecer, cuando el Sol las ilumina y tu cielo está oscuro. Mira la lista de «Pasos». Cruzan el cielo en 3 a 6 minutos, como una estrella brillante que se mueve sin parpadear.</p><p><b>Brújula:</b> los teléfonos suelen desviarse 5–20°. Haz un «8» con el teléfono, aléjate de objetos metálicos, o usa «Calibrar con el objetivo» apuntando a la Luna.</p><p><b>Meteoros y asteroides:</b> en «Eventos» están los próximos picos de las lluvias de meteoros (con la mejor hora y si la Luna molesta) y las mejores noches para ver asteroides con binoculares. Toca «Avisarme» para que la app te avise 15 minutos antes mientras esté abierta (el evento queda con un marco dorado), o «Calendario» (Proton Calendar o Google Calendar) para que suene aunque esté cerrada.</p><p><b>Sin sensores:</b> en la PC o si el teléfono no tiene brújula, usa el modo «Manual»: arrastra con el dedo o el ratón y usa la rueda o dos dedos para acercar.</p><p>Datos: estrellas y constelaciones de d3-celestial (Olaf Frohn, BSD-3); planetas con Astronomy Engine (Don Cross, MIT); estaciones con satellite.js (SGP4, MIT) y datos orbitales de CelesTrak; lluvias de meteoros de la IMO (calendario 2027); asteroides del JPL (NASA).</p>",
+    helpBody: "<p><b>1.</b> Toca el nombre de arriba y elige qué quieres ver: la ISS, Tiangong, un planeta, una estrella o una constelación.</p><p><b>2.</b> Sostén el teléfono frente a ti como para una foto. La flecha te dice hacia dónde girar y cuánto subir o bajar.</p><p><b>3.</b> Cuando el objetivo llega a la cruz del centro, el teléfono vibra: levanta la vista por encima del teléfono y búscalo en el cielo.</p><p><b>Estaciones espaciales:</b> solo se ven en ciertos pasos, poco después de atardecer o antes de amanecer, cuando el Sol las ilumina y tu cielo está oscuro. Mira la lista de «Pasos». Cruzan el cielo en 3 a 6 minutos, como una estrella brillante que se mueve sin parpadear.</p><p><b>Brújula:</b> los teléfonos suelen desviarse 5–20°. Haz un «8» con el teléfono, aléjate de objetos metálicos, o usa «Calibrar con el objetivo» apuntando a la Luna.</p><p><b>Meteoros y asteroides:</b> en «Eventos» están los próximos picos de las lluvias de meteoros (con la mejor hora y si la Luna molesta) y las mejores noches para ver asteroides con binoculares. Toca «Avisarme» para que la app te avise 15 minutos antes mientras esté abierta (el evento queda con un marco dorado), o «Calendario» (Proton Calendar o Google Calendar) para que suene aunque esté cerrada.</p><p><b>Sin sensores:</b> en la PC o si el teléfono no tiene brújula, usa el modo «Manual»: arrastra con el dedo o el ratón y usa la rueda o dos dedos para acercar.</p><p>Datos: estrellas y constelaciones de d3-celestial (Olaf Frohn, BSD-3); planetas con Astronomy Engine (Don Cross, MIT); estaciones con satellite.js (SGP4, MIT) y datos orbitales de CelesTrak (los baja el servidor de la app: tu teléfono no se conecta con terceros); lluvias de meteoros de la IMO (calendario 2027); asteroides del JPL (NASA).</p>",
     // cardinal points
     dirs: ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"],
     // bodies
@@ -1059,7 +1060,7 @@ const TEXTS = {
     language: "Language",
     reset: "Reset to defaults",
     helpTitle: "How to use it",
-    helpBody: "<p><b>1.</b> Tap the name at the top and choose what you want to see: the ISS, Tiangong, a planet, a star or a constellation.</p><p><b>2.</b> Hold the phone in front of you as if taking a photo. The arrow tells you which way to turn and how much to tilt.</p><p><b>3.</b> When the target reaches the centre cross the phone vibrates: look over the phone and find it in the sky.</p><p><b>Space stations:</b> they are only visible on some passes, shortly after sunset or before sunrise, when the Sun lights them and your sky is dark. Check the “Passes” list. They cross the sky in 3 to 6 minutes, like a bright star moving without blinking.</p><p><b>Compass:</b> phones are often off by 5–20°. Move the phone in a figure 8, stay away from metal, or use “Calibrate with target” on the Moon.</p><p><b>Meteors and asteroids:</b> “Events” lists the next meteor shower peaks (best hour and whether the Moon gets in the way) and the best nights to see asteroids with binoculars. Tap “Remind me” for an alert 15 minutes before while the app is open (the event gets a gold frame), or “Calendar” (Proton Calendar or Google Calendar) to get it even with the app closed.</p><p><b>Without sensors:</b> on a PC or a phone without compass use “Manual” mode: drag with a finger or the mouse, zoom with the wheel or two fingers.</p><p>Data: stars and constellations from d3-celestial (Olaf Frohn, BSD-3); planets with Astronomy Engine (Don Cross, MIT); stations with satellite.js (SGP4, MIT) and orbital data from CelesTrak; meteor showers from the IMO (2027 calendar); asteroids from JPL (NASA).</p>",
+    helpBody: "<p><b>1.</b> Tap the name at the top and choose what you want to see: the ISS, Tiangong, a planet, a star or a constellation.</p><p><b>2.</b> Hold the phone in front of you as if taking a photo. The arrow tells you which way to turn and how much to tilt.</p><p><b>3.</b> When the target reaches the centre cross the phone vibrates: look over the phone and find it in the sky.</p><p><b>Space stations:</b> they are only visible on some passes, shortly after sunset or before sunrise, when the Sun lights them and your sky is dark. Check the “Passes” list. They cross the sky in 3 to 6 minutes, like a bright star moving without blinking.</p><p><b>Compass:</b> phones are often off by 5–20°. Move the phone in a figure 8, stay away from metal, or use “Calibrate with target” on the Moon.</p><p><b>Meteors and asteroids:</b> “Events” lists the next meteor shower peaks (best hour and whether the Moon gets in the way) and the best nights to see asteroids with binoculars. Tap “Remind me” for an alert 15 minutes before while the app is open (the event gets a gold frame), or “Calendar” (Proton Calendar or Google Calendar) to get it even with the app closed.</p><p><b>Without sensors:</b> on a PC or a phone without compass use “Manual” mode: drag with a finger or the mouse, zoom with the wheel or two fingers.</p><p>Data: stars and constellations from d3-celestial (Olaf Frohn, BSD-3); planets with Astronomy Engine (Don Cross, MIT); stations with satellite.js (SGP4, MIT) and orbital data from CelesTrak (downloaded by the app’s server: your phone does not contact third parties); meteor showers from the IMO (2027 calendar); asteroids from JPL (NASA).</p>",
     dirs: ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"],
     Sun: "Sun", Moon: "Moon", Mercury: "Mercury", Venus: "Venus", Mars: "Mars",
     Jupiter: "Jupiter", Saturn: "Saturn", Uranus: "Uranus", Neptune: "Neptune",
@@ -1413,9 +1414,15 @@ function showVisitCount() {
 // stations are slowed by the atmosphere and fire their engines now and then).
 // Downloaded TLEs are validated (format + checksum) and saved in localStorage.
 //
-// Sources tried in order (both are free and allow browser requests):
-//   1. CelesTrak   https://celestrak.org/NORAD/elements/gp.php
-//   2. TLE API     https://tle.ivanstanojevic.me/api/tle/<id>
+// Source (since 1.4.0, December 2026): ONLY the app's own server,
+//   https://skypointer.vesmirian.com/data/tle.json
+// The server (VPS, program actualizar_tle.py) downloads the TLEs from CelesTrak
+// once every few hours, with the backup tle.ivanstanojevic.me, and publishes
+// them there. So the visitor's phone never contacts a third party (privacy),
+// and CelesTrak gets one request per update instead of one per phone (its
+// usage policy). Before 1.4.0 each phone asked CelesTrak directly.
+// The absolute address is used on purpose: the copy opened from the PC
+// (Lanzador, file://) also gets fresh data from the same place.
 //
 // Depends on: core.js (TLE_STORAGE_KEY). Used by astro.js and ui.js.
 // =============================================================================
@@ -1518,24 +1525,26 @@ async function fetchWithTimeout(url) {
   }
 }
 
-/** Try CelesTrak (plain text, 3 lines). Returns {line1, line2} or null. */
-async function downloadFromCelestrak(noradId) {
-  const response = await fetchWithTimeout(
-    "https://celestrak.org/NORAD/elements/gp.php?CATNR=" + noradId + "&FORMAT=TLE");
-  if (!response.ok) return null;
-  const lines = (await response.text()).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const line1 = lines.find((l) => l.startsWith("1 "));
-  const line2 = lines.find((l) => l.startsWith("2 "));
-  return isValidTle(line1, line2, noradId) ? { line1, line2 } : null;
-}
+// The file published by the app's own server (see the header of this file).
+// Format: { "generated": "...", "tles": { "ISS": {"line1","line2"}, "CSS": {...} } }
+const OWN_TLE_URL = "https://skypointer.vesmirian.com/data/tle.json";
 
-/** Try the TLE API (JSON with line1/line2). Returns {line1, line2} or null. */
-async function downloadFromTleApi(noradId) {
-  const response = await fetchWithTimeout("https://tle.ivanstanojevic.me/api/tle/" + noradId);
+/**
+ * Download the TLEs of both stations from the app's own server.
+ * Returns { ISS: {line1, line2} | null, CSS: ... } or null if the file could not be read.
+ */
+async function downloadFromOwnServer() {
+  const response = await fetchWithTimeout(OWN_TLE_URL);
   if (!response.ok) return null;
   const data = await response.json();
-  return data && isValidTle(data.line1, data.line2, noradId)
-    ? { line1: data.line1.trim(), line2: data.line2.trim() } : null;
+  const result = {};
+  for (const key of Object.keys(STATION_NORAD_IDS)) {
+    const tle = data && data.tles && data.tles[key];
+    // Never trust the file blindly: each TLE is checked again (format + checksum + satellite).
+    result[key] = tle && isValidTle(tle.line1, tle.line2, STATION_NORAD_IDS[key])
+      ? { line1: tle.line1.trim(), line2: tle.line2.trim() } : null;
+  }
+  return result;
 }
 
 /**
@@ -1543,18 +1552,16 @@ async function downloadFromTleApi(noradId) {
  * updated. Never throws: network errors just keep the saved copy.
  */
 async function refreshTles() {
+  let downloaded = null;
+  try {
+    downloaded = await downloadFromOwnServer();
+  } catch (error) {
+    downloaded = null; // offline, blocked by the browser, timeout...
+  }
+  if (!downloaded) return false;
   let updated = false;
   for (const key of Object.keys(STATION_NORAD_IDS)) {
-    const id = STATION_NORAD_IDS[key];
-    let fresh = null;
-    for (const source of [downloadFromCelestrak, downloadFromTleApi]) {
-      try {
-        fresh = await source(id);
-      } catch (error) {
-        fresh = null; // offline, blocked by the browser, timeout...
-      }
-      if (fresh) break;
-    }
+    const fresh = downloaded[key];
     if (fresh && tleEpoch(fresh.line1) >= tleEpoch(currentTles[key].line1)) {
       currentTles[key] = { line1: fresh.line1, line2: fresh.line2, source: "downloaded" };
       updated = true;
