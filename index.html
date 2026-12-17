@@ -278,7 +278,7 @@ a.plain { color: var(--accent); }
     <button id="btnCalibrate" class="wide" data-i18n="calibrate"></button>
     <p class="note" data-i18n="compassHint"></p>
     <button id="btnReset" class="wide" data-i18n="reset"></button>
-    <p class="note">Sky Pointer v1.4.1 · 16-dec-2026 · skypointer.vesmirian.com</p>
+    <p class="note">Sky Pointer v1.4.2 · 17-dec-2026 · skypointer.vesmirian.com</p>
     <p class="note" id="visitCount" hidden></p>
     <!-- Privacy notice shared by all the vesmirian.com apps (what is counted, what stays on the phone, contact) -->
     <p class="note"><a class="plain" href="https://vesmirian.com/privacy.html" target="_blank" rel="noopener" data-i18n="privacyNotice"></a></p>
@@ -1999,6 +1999,33 @@ function stationTrack(key, date, minutesBefore, minutesAfter, stepSeconds) {
   return points;
 }
 
+// How far ahead the drawn station track goes (minutes), and how far behind.
+const TRACK_MINUTES_AHEAD = 30;
+const TRACK_MINUTES_BEHIND = 2;
+// The track is recalculated at most this often (ms of displayed time). A 30-minute
+// track is ~130 SGP4 steps per station; doing that 60 times a second is wasted work
+// on a phone, and 0.2 s of delay is far too small to see on the drawing.
+const TRACK_REFRESH_MS = 200;
+const trackCache = new Map();
+
+/**
+ * The track used for drawing (stationTrack with the settings above), reused while the
+ * displayed time moves less than TRACK_REFRESH_MS and the observer has not changed.
+ * Works with simulated time too: any jump in time forces a new calculation.
+ */
+function drawingStationTrack(key, date) {
+  const place = state.observer.lat.toFixed(4) + "|" + state.observer.lon.toFixed(4);
+  const cached = trackCache.get(key);
+  if (cached && cached.place === place && cached.record === satRecords[key] &&
+      Math.abs(date.getTime() - cached.time) < TRACK_REFRESH_MS) {
+    return cached.points;
+  }
+  const points = stationTrack(key, date, TRACK_MINUTES_BEHIND, TRACK_MINUTES_AHEAD, 15);
+  // satRecords[key] changes object when new orbital data arrive, which also renews the track.
+  trackCache.set(key, { place, record: satRecords[key], time: date.getTime(), points });
+  return points;
+}
+
 // ---------------------------------------------------------------- positions
 /**
  * Current ENU vector (and extra info) of any catalog object.
@@ -3480,9 +3507,9 @@ function drawStations(target, date) {
     const object = catalogById["sat:" + key];
     const position = stationPosition(key, date);
     if (!position) continue;
-    // Track: 2 minutes behind, 10 minutes ahead, only while above the horizon.
+    // Track: 2 minutes behind, 30 minutes ahead (astro.js), only while above the horizon.
     if (settings.showTrack && (position.alt > -10 || object === target)) {
-      const track = stationTrack(key, date, 2, 10, 15);
+      const track = drawingStationTrack(key, date);
       ctx.strokeStyle = COLORS.track;
       ctx.setLineDash([4, 5]);
       ctx.lineWidth = 1.5;
@@ -3505,7 +3532,8 @@ function drawStations(target, date) {
         if (!onScreen(p)) continue;
         ctx.fillStyle = COLORS.track;
         ctx.beginPath(); ctx.arc(p.x, p.y, 2, 0, Math.PI * 2); ctx.fill();
-        if (point.seconds % 120 === 0 && object === target) {
+        // Time labels every 5 minutes (every 2 was too crowded on a 30-minute track).
+        if (point.seconds % 300 === 0 && object === target) {
           drawLabel("+" + point.seconds / 60 + " min", p.x + 5, p.y + 12, COLORS.track, SMALL_FONT);
         }
       }
